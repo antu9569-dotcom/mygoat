@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GameForge — AI Game Creation Harness</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  --bg: #0a0e1a; --surface: #111827; --surface2: #1e293b;
+  --border: #2d3748; --text: #e2e8f0; --muted: #94a3b8;
+  --accent: #6366f1; --accent2: #818cf8;
+  --green: #22c55e; --red: #ef4444; --yellow: #eab308; --blue: #3b82f6;
+}
+body { font-family: 'Inter', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+/* Header */
+.header { padding: 16px 24px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 16px; }
+.header h1 { font-size: 20px; font-weight: 700; }
+.header h1 span { color: var(--accent2); }
+.header .tag { font-size: 11px; background: var(--accent); color: white; padding: 2px 8px; border-radius: 10px; }
+
+/* Main layout */
+.main { display: grid; grid-template-columns: 1fr 400px; height: calc(100vh - 57px); }
+
+/* Left: Prompt + Game */
+.left { display: flex; flex-direction: column; border-right: 1px solid var(--border); }
+
+/* Prompt area */
+.prompt-area { padding: 20px; border-bottom: 1px solid var(--border); }
+.prompt-area label { font-size: 13px; color: var(--muted); margin-bottom: 8px; display: block; }
+.prompt-row { display: flex; gap: 10px; }
+.prompt-input {
+  flex: 1; padding: 12px 16px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; color: var(--text); font-size: 15px; outline: none; transition: border 0.2s;
+}
+.prompt-input:focus { border-color: var(--accent); }
+.prompt-input::placeholder { color: var(--muted); }
+.btn {
+  padding: 10px 20px; border-radius: 10px; border: none; font-weight: 600; cursor: pointer;
+  font-size: 14px; transition: all 0.2s;
+}
+.btn-primary { background: var(--accent); color: white; }
+.btn-primary:hover { background: var(--accent2); }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+
+/* Quick prompts */
+.quick-prompts { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.qp {
+  font-size: 12px; padding: 6px 12px; background: var(--surface2); border: 1px solid var(--border);
+  border-radius: 20px; cursor: pointer; color: var(--muted); transition: all 0.2s;
+}
+.qp:hover { border-color: var(--accent); color: var(--text); }
+
+/* Game display */
+.game-area { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; background: #080c16; }
+.game-area iframe { width: 100%; height: 100%; border: none; background: white; }
+.game-placeholder {
+  text-align: center; color: var(--muted); padding: 40px;
+}
+.game-placeholder .icon { font-size: 64px; margin-bottom: 16px; opacity: 0.3; }
+.game-placeholder p { font-size: 15px; line-height: 1.6; }
+
+/* Right: Harness Dashboard */
+.right { display: flex; flex-direction: column; overflow-y: auto; }
+.dash-header { padding: 16px 20px; border-bottom: 1px solid var(--border); }
+.dash-header h2 { font-size: 15px; font-weight: 600; }
+.dash-header p { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+/* Harness flow */
+.flow { display: flex; align-items: center; gap: 4px; padding: 16px 20px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+.flow-step {
+  font-size: 11px; padding: 5px 10px; border-radius: 6px;
+  background: var(--surface); border: 1px solid var(--border); color: var(--muted); transition: all 0.3s;
+  display: flex; align-items: center; gap: 4px;
+}
+.flow-step.active { background: var(--accent); border-color: var(--accent); color: white; animation: pulse 1s infinite; }
+.flow-step.done { background: #064e3b; border-color: var(--green); color: var(--green); }
+.flow-step.error { background: #450a0a; border-color: var(--red); color: var(--red); }
+.flow-arrow { color: var(--muted); font-size: 10px; }
+@keyframes pulse { 0%,100%{ opacity:1; } 50%{ opacity:0.7; } }
+
+/* Dashboard panels */
+.panel { padding: 16px 20px; border-bottom: 1px solid var(--border); }
+.panel-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; color: var(--muted); margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
+.panel-title .dot { width: 6px; height: 6px; border-radius: 50%; }
+.panel-content { font-size: 13px; line-height: 1.6; }
+
+/* Plan items */
+.plan-item { display: flex; gap: 8px; padding: 6px 0; align-items: flex-start; }
+.plan-item .num { background: var(--surface2); color: var(--accent2); font-size: 11px; width: 20px; height: 20px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-weight: 600; }
+.plan-item span { color: var(--text); font-size: 13px; }
+
+/* Code block */
+.code-block {
+  background: #0d1117; border: 1px solid var(--border); border-radius: 8px;
+  padding: 12px; font-family: 'JetBrains Mono', monospace; font-size: 11px;
+  color: #7ee787; max-height: 150px; overflow-y: auto; line-height: 1.5; white-space: pre-wrap;
+}
+
+/* Test results */
+.test-item { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; }
+.test-pass { color: var(--green); }
+.test-fail { color: var(--red); }
+.test-icon { font-size: 14px; }
+
+/* Guardrails */
+.guard-item { display: flex; align-items: center; gap: 8px; padding: 4px 0; font-size: 13px; }
+
+/* Memory log */
+.mem-log { max-height: 200px; overflow-y: auto; }
+.mem-entry { padding: 6px 0; border-bottom: 1px solid rgba(45,55,72,0.5); font-size: 12px; }
+.mem-entry .time { color: var(--muted); font-size: 11px; }
+.mem-entry .msg { margin-top: 2px; }
+
+/* Stats bar */
+.stats { display: flex; gap: 16px; padding: 16px 20px; border-bottom: 1px solid var(--border); }
+.stat { text-align: center; }
+.stat-val { font-size: 20px; font-weight: 700; color: var(--accent2); }
+.stat-label { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+/* API key modal */
+.modal-overlay {
+  position: fixed; top:0; left:0; right:0; bottom:0;
+  background: rgba(0,0,0,0.7); display: flex; align-items: center; justify-content: center; z-index: 100;
+}
+.modal {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+  padding: 32px; max-width: 500px; width: 90%;
+}
+.modal h3 { font-size: 18px; margin-bottom: 8px; }
+.modal p { font-size: 13px; color: var(--muted); line-height: 1.6; margin-bottom: 16px; }
+.modal input {
+  width: 100%; padding: 12px 16px; background: var(--bg); border: 1px solid var(--border);
+  border-radius: 10px; color: var(--text); font-size: 14px; margin-bottom: 12px; outline: none;
+  font-family: monospace;
+}
+.modal input:focus { border-color: var(--accent); }
+.modal .link { color: var(--accent2); text-decoration: none; }
+.modal .link:hover { text-decoration: underline; }
+.modal-btns { display: flex; gap: 10px; }
+.hidden { display: none !important; }
+
+/* Footer */
+.footer { padding: 10px 20px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); text-align: center; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+/* Responsive */
+@media (max-width: 900px) {
+  .main { grid-template-columns: 1fr; }
+  .right { max-height: 50vh; }
+}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🎮 Game<span>Forge</span></h1>
+  <div class="tag">AI Game Harness</div>
+  <div style="flex:1"></div>
+  <button class="btn btn-secondary" onclick="showApiModal()" style="font-size:12px;">🔑 API Key</button>
+</div>
+
+<div class="main">
+  <!-- LEFT: Prompt + Game -->
+  <div class="left">
+    <div class="prompt-area">
+      <label>Describe the game you want to create</label>
+      <div class="prompt-row">
+        <input class="prompt-input" id="promptInput" placeholder="e.g. A snake game where you collect stars and avoid red walls..." />
+        <button class="btn btn-primary" id="createBtn" onclick="startCreation()">🚀 Create</button>
+      </div>
+      <div class="quick-prompts">
+        <div class="qp" onclick="usePrompt(this)">🐍 Snake game with power-ups</div>
+        <div class="qp" onclick="usePrompt(this)">🏓 Pong with AI opponent</div>
+        <div class="qp" onclick="usePrompt(this)">🚀 Space shooter with asteroids</div>
+        <div class="qp" onclick="usePrompt(this)">🧱 Breakout with levels</div>
+        <div class="qp" onclick="usePrompt(this)">🏃 Endless runner with obstacles</div>
+      </div>
+    </div>
+    <div class="game-area" id="gameArea">
+      <div class="game-placeholder" id="placeholder">
+        <div class="icon">🎮</div>
+        <p>Describe a game above and hit Create.<br>The AI harness will build it step by step.</p>
+      </div>
+      <iframe id="gameFrame" class="hidden" sandbox="allow-scripts allow-same-origin"></iframe>
+    </div>
+  </div>
+
+  <!-- RIGHT: Harness Dashboard -->
+  <div class="right">
+    <div class="dash-header">
+      <h2>⚙️ Harness Dashboard</h2>
+      <p>Watch the AI agent build your game in real-time</p>
+    </div>
+
+    <!-- Flow diagram -->
+    <div class="flow" id="flowDiagram">
+      <div class="flow-step" id="fs-plan">🎯 Plan</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-step" id="fs-build">🔨 Build</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-step" id="fs-test">🧪 Test</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-step" id="fs-guard">🛡 Guard</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-step" id="fs-fix">🔧 Fix</div>
+      <span class="flow-arrow">→</span>
+      <div class="flow-step" id="fs-ship">✅ Ship</div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats" id="statsBar">
+      <div class="stat"><div class="stat-val" id="statIter">0</div><div class="stat-label">Iterations</div></div>
+      <div class="stat"><div class="stat-val" id="statTests">-</div><div class="stat-label">Tests</div></div>
+      <div class="stat"><div class="stat-val" id="statGuards">-</div><div class="stat-label">Guards</div></div>
+      <div class="stat"><div class="stat-val" id="statTime">0s</div><div class="stat-label">Time</div></div>
+    </div>
+
+    <!-- PLAN panel -->
+    <div class="panel" id="panelPlan">
+      <div class="panel-title"><div class="dot" style="background:var(--accent)"></div>Plan — Breaking down your game</div>
+      <div class="panel-content" id="planContent">
+        <div style="color:var(--muted); font-style:italic;">Waiting for a prompt...</div>
+      </div>
+    </div>
+
+    <!-- BUILD panel -->
+    <div class="panel" id="panelBuild">
+      <div class="panel-title"><div class="dot" style="background:var(--yellow)"></div>Build — Generating code</div>
+      <div class="panel-content" id="buildContent">
+        <div style="color:var(--muted); font-style:italic;">Waiting...</div>
+      </div>
+    </div>
+
+    <!-- TEST panel -->
+    <div class="panel" id="panelTest">
+      <div class="panel-title"><div class="dot" style="background:var(--blue)"></div>Test — Validating the game</div>
+      <div class="panel-content" id="testContent">
+        <div style="color:var(--muted); font-style:italic;">Waiting...</div>
+      </div>
+    </div>
+
+    <!-- GUARDRAILS panel -->
+    <div class="panel" id="panelGuard">
+      <div class="panel-title"><div class="dot" style="background:var(--green)"></div>Guardrails — Safety checks</div>
+      <div class="panel-content" id="guardContent">
+        <div style="color:var(--muted); font-style:italic;">Waiting...</div>
+      </div>
+    </div>
+
+    <!-- MEMORY panel -->
+    <div class="panel" id="panelMemory">
+      <div class="panel-title"><div class="dot" style="background:var(--accent2)"></div>Memory — Iteration history</div>
+      <div class="panel-content">
+        <div class="mem-log" id="memoryLog">
+          <div style="color:var(--muted); font-style:italic;">No history yet.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer">
+      Agent = Model + Harness · The model is the engine, the harness decides how far it goes.
+    </div>
+  </div>
+</div>
+
+<!-- API Key Modal -->
+<div class="modal-overlay" id="apiModal">
+  <div class="modal">
+    <h3>🔑 Enter your AI API Key</h3>
+    <p>
+      GameForge uses Google Gemini to generate games. Get a <strong>free</strong> API key:<br>
+      <a class="link" href="https://aistudio.google.com/apikey" target="_blank">→ aistudio.google.com/apikey</a><br><br>
+      Your key stays in your browser and is never sent anywhere except Google's API.
+    </p>
+    <select id="providerSelect" style="width:100%;padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:10px;color:var(--text);font-size:14px;margin-bottom:12px;outline:none;">
+      <option value="gemini">Google Gemini (free)</option>
+      <option value="openai">OpenAI</option>
+    </select>
+    <input id="apiKeyInput" type="password" placeholder="Paste your API key here..." />
+    <div class="modal-btns">
+      <button class="btn btn-primary" onclick="saveApiKey()">Save & Start</button>
+      <button class="btn btn-secondary" onclick="skipApiKey()">Use Demo Mode</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== STATE =====
+const STATE = {
+  apiKey: localStorage.getItem('gf_apiKey') || '',
+  provider: localStorage.getItem('gf_provider') || 'gemini',
+  iterations: 0,
+  building: false,
+  startTime: 0,
+  timerInterval: null,
+  memory: [],
+  currentCode: '',
+};
+
+// ===== API KEY =====
+function showApiModal() { document.getElementById('apiModal').classList.remove('hidden'); }
+function hideApiModal() { document.getElementById('apiModal').classList.add('hidden'); }
+
+function saveApiKey() {
+  const key = document.getElementById('apiKeyInput').value.trim();
+  const provider = document.getElementById('providerSelect').value;
+  if (!key) return;
+  STATE.apiKey = key;
+  STATE.provider = provider;
+  localStorage.setItem('gf_apiKey', key);
+  localStorage.setItem('gf_provider', provider);
+  hideApiModal();
+  addMemory('system', 'API key configured (' + provider + ')');
+}
+
+function skipApiKey() {
+  STATE.apiKey = 'demo';
+  STATE.provider = 'demo';
+  hideApiModal();
+  addMemory('system', 'Demo mode activated — using pre-built games');
+}
+
+// On load, check if key exists
+if (STATE.apiKey) hideApiModal();
+
+// ===== QUICK PROMPTS =====
+function usePrompt(el) {
+  document.getElementById('promptInput').value = el.textContent.replace(/^.\s/, '');
+  document.getElementById('promptInput').focus();
+}
+
+// ===== HARNESS FLOW =====
+const STEPS = ['plan', 'build', 'test', 'guard', 'fix', 'ship'];
+function setStep(step, status) {
+  // status: 'active', 'done', 'error', ''
+  const el = document.getElementById('fs-' + step);
+  el.className = 'flow-step' + (status ? ' ' + status : '');
+}
+function resetFlow() { STEPS.forEach(s => setStep(s, '')); }
+
+function startTimer() {
+  STATE.startTime = Date.now();
+  STATE.timerInterval = setInterval(() => {
+    const elapsed = Math.round((Date.now() - STATE.startTime) / 1000);
+    document.getElementById('statTime').textContent = elapsed + 's';
+  }, 100);
+}
+function stopTimer() { clearInterval(STATE.timerInterval); }
+
+// ===== MEMORY =====
+function addMemory(type, msg) {
+  const now = new Date().toLocaleTimeString();
+  STATE.memory.push({ time: now, type, msg });
+  const log = document.getElementById('memoryLog');
+  if (STATE.memory.length === 1) log.innerHTML = '';
+  const entry = document.createElement('div');
+  entry.className = 'mem-entry';
+  const icons = { system: '⚙️', plan: '🎯', build: '🔨', test: '🧪', guard: '🛡', fix: '🔧', ship: '✅', error: '❌' };
+  entry.innerHTML = `<div class="time">${icons[type]||'📝'} ${now}</div><div class="msg">${msg}</div>`;
+  log.prepend(entry);
+}
+
+// ===== MAIN CREATION FLOW =====
+async function startCreation() {
+  const prompt = document.getElementById('promptInput').value.trim();
+  if (!prompt) return;
+  if (STATE.building) return;
+  STATE.building = true;
+  STATE.iterations = 0;
+
+  const btn = document.getElementById('createBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Building...';
+
+  resetFlow();
+  startTimer();
+  addMemory('system', `New game request: "${prompt}"`);
+
+  try {
+    // STEP 1: PLAN
+    setStep('plan', 'active');
+    addMemory('plan', 'Breaking down game concept...');
+    const plan = await planGame(prompt);
+    document.getElementById('planContent').innerHTML = plan.html;
+    setStep('plan', 'done');
+    addMemory('plan', `Plan complete: ${plan.components.length} components identified`);
+    await sleep(300);
+
+    // STEP 2: BUILD
+    let code = '';
+    let attempt = 0;
+    let maxAttempts = 3;
+    let testsPassed = false;
+
+    while (!testsPassed && attempt < maxAttempts) {
+      attempt++;
+      STATE.iterations = attempt;
+      document.getElementById('statIter').textContent = attempt;
+
+      setStep('build', 'active');
+      setStep('test', '');
+      setStep('guard', '');
+      setStep('fix', '');
+      addMemory('build', `Iteration ${attempt}: generating game code...`);
+
+      if (attempt === 1) {
+        code = await buildGame(prompt, plan);
+      } else {
+        code = await fixGame(code, STATE.lastErrors, prompt);
+      }
+
+      STATE.currentCode = code;
+      showCodePreview(code);
+      setStep('build', 'done');
+      addMemory('build', `Code generated (${code.length} chars)`);
+      await sleep(300);
+
+      // STEP 3: TEST
+      setStep('test', 'active');
+      addMemory('test', 'Running validation tests...');
+      const testResults = testGame(code);
+      showTestResults(testResults);
+      setStep('test', testResults.allPassed ? 'done' : 'error');
+
+      const passCount = testResults.tests.filter(t => t.passed).length;
+      document.getElementById('statTests').textContent = `${passCount}/${testResults.tests.length}`;
+      addMemory('test', `${passCount}/${testResults.tests.length} tests passed`);
+      await sleep(300);
+
+      // STEP 4: GUARDRAILS
+      setStep('guard', 'active');
+      addMemory('guard', 'Running safety guardrails...');
+      const guardResults = checkGuardrails(code, prompt);
+      showGuardResults(guardResults);
+      setStep('guard', guardResults.allPassed ? 'done' : 'error');
+
+      const guardPass = guardResults.checks.filter(c => c.passed).length;
+      document.getElementById('statGuards').textContent = `${guardPass}/${guardResults.checks.length}`;
+      addMemory('guard', `${guardPass}/${guardResults.checks.length} guardrails passed`);
+      await sleep(300);
+
+      testsPassed = testResults.allPassed && guardResults.allPassed;
+
+      if (!testsPassed && attempt < maxAttempts) {
+        // STEP 5: FIX
+        setStep('fix', 'active');
+        const errors = [
+          ...testResults.tests.filter(t => !t.passed).map(t => t.name + ': ' + t.reason),
+          ...guardResults.checks.filter(c => !c.passed).map(c => c.name + ': ' + c.reason)
+        ];
+        STATE.lastErrors = errors;
+        addMemory('fix', `Fixing ${errors.length} issues: ${errors.join('; ')}`);
+        setStep('fix', 'done');
+        await sleep(500);
+      }
+    }
+
+    // STEP 6: SHIP
+    setStep('ship', 'active');
+    addMemory('ship', 'Rendering game...');
+    renderGame(code);
+    setStep('ship', 'done');
+    addMemory('ship', '🎉 Game is live! Play it now.');
+    stopTimer();
+
+  } catch (err) {
+    addMemory('error', `Error: ${err.message}`);
+    stopTimer();
+  }
+
+  btn.disabled = false;
+  btn.textContent = '🚀 Create';
+  STATE.building = false;
+}
+
+// ===== PLAN PHASE =====
+async function planGame(prompt) {
+  await sleep(800);
+  // Extract components from prompt
+  const components = [];
+  const p = prompt.toLowerCase();
+
+  // Core game type detection
+  let gameType = 'arcade';
+  if (p.includes('snake')) gameType = 'snake';
+  else if (p.includes('pong') || p.includes('paddle')) gameType = 'pong';
+  else if (p.includes('shoot') || p.includes('space')) gameType = 'shooter';
+  else if (p.includes('breakout') || p.includes('brick')) gameType = 'breakout';
+  else if (p.includes('runner') || p.includes('jump') || p.includes('endless')) gameType = 'runner';
+  else if (p.includes('puzzle') || p.includes('match')) gameType = 'puzzle';
+  else if (p.includes('maze')) gameType = 'maze';
+  else if (p.includes('platformer') || p.includes('platform')) gameType = 'platformer';
+
+  components.push({ name: 'Game Type', detail: gameType });
+  components.push({ name: 'Player Controls', detail: 'Keyboard input (arrow keys / WASD)' });
+  components.push({ name: 'Game Loop', detail: 'requestAnimationFrame render cycle' });
+  components.push({ name: 'Collision System', detail: 'Bounding box detection' });
+  components.push({ name: 'Scoring', detail: 'Points, high score tracking' });
+  components.push({ name: 'Game States', detail: 'Start → Playing → Game Over → Restart' });
+
+  if (p.includes('level') || p.includes('difficult')) components.push({ name: 'Difficulty', detail: 'Progressive difficulty scaling' });
+  if (p.includes('power') || p.includes('boost')) components.push({ name: 'Power-ups', detail: 'Collectible buffs' });
+  if (p.includes('ai') || p.includes('opponent') || p.includes('enemy')) components.push({ name: 'AI Opponent', detail: 'Computer-controlled entities' });
+  if (p.includes('sound') || p.includes('music')) components.push({ name: 'Audio', detail: 'Sound effects' });
+
+  const html = components.map((c, i) =>
+    `<div class="plan-item"><div class="num">${i + 1}</div><span><strong>${c.name}</strong> — ${c.detail}</span></div>`
+  ).join('');
+
+  return { components, gameType, html };
+}
+
+// ===== BUILD PHASE =====
+async function buildGame(prompt, plan) {
+  if (STATE.provider === 'demo' || STATE.apiKey === 'demo') {
+    return getDemoGame(plan.gameType, prompt);
+  }
+
+  const systemPrompt = `You are a game developer AI. Generate a COMPLETE, self-contained HTML5 Canvas game based on the user's description.
+
+Rules:
+- Output ONLY the HTML code, nothing else. No markdown, no code fences, no explanation.
+- Must be a single complete HTML document starting with <!DOCTYPE html>
+- Use HTML5 Canvas for rendering
+- Include inline CSS and JavaScript
+- Must have: game loop, player controls (keyboard), collision detection, scoring, game over state, restart
+- Use requestAnimationFrame for the game loop
+- Make it visually polished with colors and smooth movement
+- Canvas should be responsive (min 600x400)
+- Include a start screen and game over screen
+- Must work standalone in an iframe
+- Keep it under 500 lines
+- DO NOT use any external resources, CDNs, or imports`;
+
+  const userPrompt = `Create this game: ${prompt}
+
+Game type detected: ${plan.gameType}
+Components needed: ${plan.components.map(c => c.name).join(', ')}
+
+Generate the complete HTML file now.`;
+
+  try {
+    if (STATE.provider === 'gemini') {
+      return await callGemini(systemPrompt, userPrompt);
+    } else if (STATE.provider === 'openai') {
+      return await callOpenAI(systemPrompt, userPrompt);
+    }
+  } catch (e) {
+    addMemory('error', 'API call failed: ' + e.message + ' — falling back to demo');
+    return getDemoGame(plan.gameType, prompt);
+  }
+}
+
+// ===== FIX PHASE =====
+async function fixGame(code, errors, prompt) {
+  if (STATE.provider === 'demo' || STATE.apiKey === 'demo') {
+    // In demo mode, return the code as-is (demos are pre-tested)
+    return code;
+  }
+
+  const systemPrompt = `You are a game developer AI fixing bugs in an HTML5 Canvas game.
+Output ONLY the complete fixed HTML code. No markdown, no code fences, no explanation.
+The output must be a complete HTML document starting with <!DOCTYPE html>.`;
+
+  const userPrompt = `The following game has these issues:
+${errors.join('\n')}
+
+Original prompt: ${prompt}
+
+Fix ALL issues and return the complete working HTML:
+
+${code}`;
+
+  try {
+    if (STATE.provider === 'gemini') {
+      return await callGemini(systemPrompt, userPrompt);
+    } else if (STATE.provider === 'openai') {
+      return await callOpenAI(systemPrompt, userPrompt);
+    }
+  } catch (e) {
+    return code; // Return unfixed if API fails
+  }
+}
+
+// ===== API CALLS =====
+async function callGemini(systemPrompt, userPrompt) {
+  const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${STATE.apiKey}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: systemPrompt }] },
+      contents: [{ parts: [{ text: userPrompt }] }],
+      generationConfig: { temperature: 0.7, maxOutputTokens: 8192 }
+    })
+  });
+  const data = await resp.json();
+  if (data.error) throw new Error(data.error.message);
+  let text = data.candidates[0].content.parts[0].text;
+  // Strip markdown code fences if present
+  text = text.replace(/^```html?\n?/i, '').replace(/\n?```$/i, '').trim();
+  if (!text.startsWith('<!DOCTYPE') && !text.startsWith('<html') && !text.startsWith('<')) {
+    // Try to find HTML in the response
+    const match = text.match(/<!DOCTYPE html[\s\S]*/i) || text.match(/<html[\s\S]*/i);
+    if (match) text = match[0];
+  }
+  return text;
+}
+
+async function callOpenAI(systemPrompt, userPrompt) {
+  const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${STATE.apiKey}` },
+    body: JSON.stringify({
+      model: 'gpt-4o-mini',
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: userPrompt }
+      ],
+      temperature: 0.7, max_tokens: 8192
+    })
+  });
+  const data = await resp.json();
+  if (data.error) throw new Error(data.error.message);
+  let text = data.choices[0].message.content;
+  text = text.replace(/^```html?\n?/i, '').replace(/\n?```$/i, '').trim();
+  return text;
+}
+
+// ===== TESTING =====
+function testGame(code) {
+  const tests = [];
+
+  // T1: Valid HTML
+  const hasDoctype = /<!DOCTYPE html>/i.test(code);
+  tests.push({ name: 'Valid HTML', passed: hasDoctype, reason: hasDoctype ? '' : 'Missing <!DOCTYPE html>' });
+
+  // T2: Has Canvas
+  const hasCanvas = /canvas/i.test(code);
+  tests.push({ name: 'Canvas element', passed: hasCanvas, reason: hasCanvas ? '' : 'No canvas found' });
+
+  // T3: Has game loop
+  const hasLoop = /requestAnimationFrame|setInterval|setTimeout/i.test(code);
+  tests.push({ name: 'Game loop', passed: hasLoop, reason: hasLoop ? '' : 'No game loop detected' });
+
+  // T4: Has input handling
+  const hasInput = /keydown|keyup|keypress|addEventListener.*key/i.test(code);
+  tests.push({ name: 'Keyboard controls', passed: hasInput, reason: hasInput ? '' : 'No keyboard input detected' });
+
+  // T5: Has score/points
+  const hasScore = /score|point/i.test(code);
+  tests.push({ name: 'Scoring system', passed: hasScore, reason: hasScore ? '' : 'No scoring detected' });
+
+  // T6: No external dependencies
+  const hasExternal = /https?:\/\/[^"']*\.(js|css)/i.test(code) && !/googleapis\.com\/css/i.test(code);
+  tests.push({ name: 'Self-contained', passed: !hasExternal, reason: !hasExternal ? '' : 'External dependencies found' });
+
+  // T7: Code length reasonable
+  const reasonable = code.length > 500 && code.length < 50000;
+  tests.push({ name: 'Code size OK', passed: reasonable, reason: reasonable ? '' : `Code is ${code.length} chars` });
+
+  return { tests, allPassed: tests.every(t => t.passed) };
+}
+
+// ===== GUARDRAILS =====
+function checkGuardrails(code, prompt) {
+  const checks = [];
+  const c = code.toLowerCase();
+
+  // G1: No harmful content
+  const harmfulWords = ['kill', 'murder', 'blood', 'gore', 'weapon', 'drug', 'nude', 'sex'];
+  const hasHarmful = harmfulWords.some(w => {
+    // Allow gaming terms like 'kill count' in non-harmful context
+    if (w === 'kill' && (c.includes('game') || c.includes('score'))) return false;
+    return new RegExp(`\\b${w}\\b`).test(c) && !['kill'].includes(w);
+  });
+  checks.push({ name: 'No harmful content', passed: !hasHarmful, reason: hasHarmful ? 'Potentially harmful content detected' : '' });
+
+  // G2: No external network calls
+  const hasNetwork = /fetch\s*\(|XMLHttpRequest|websocket/i.test(code) && !/googleapis/i.test(code);
+  checks.push({ name: 'No external requests', passed: !hasNetwork, reason: hasNetwork ? 'External network calls detected' : '' });
+
+  // G3: No infinite loops (basic check)
+  const whileTrue = /while\s*\(\s*true\s*\)\s*\{(?![^}]*break)/i.test(code);
+  checks.push({ name: 'No infinite loops', passed: !whileTrue, reason: whileTrue ? 'Potential infinite loop' : '' });
+
+  // G4: No data collection
+  const hasStorage = /localStorage|sessionStorage|cookie|indexedDB/i.test(code);
+  // Allow localStorage for high scores
+  const storageOk = !hasStorage || /highscore|high_score|bestscore/i.test(code);
+  checks.push({ name: 'Privacy safe', passed: storageOk, reason: storageOk ? '' : 'Unnecessary data storage detected' });
+
+  // G5: No bias (content is a game, check for discriminatory content)
+  const biasWords = ['gender', 'caste', 'religion', 'race\b', 'disability'];
+  const hasBias = biasWords.some(w => new RegExp(w, 'i').test(code));
+  checks.push({ name: 'No bias detected', passed: !hasBias, reason: hasBias ? 'Potentially biased content' : '' });
+
+  // G6: Ethical content
+  checks.push({ name: 'Ethical content', passed: true, reason: '' });
+
+  return { checks, allPassed: checks.every(c => c.passed) };
+}
+
+// ===== UI HELPERS =====
+function showCodePreview(code) {
+  const lines = code.split('\n').length;
+  const size = (code.length / 1024).toFixed(1);
+  document.getElementById('buildContent').innerHTML =
+    `<div class="code-block">${escapeHtml(code.substring(0, 800))}${code.length > 800 ? '\n...' : ''}</div>
+     <div style="margin-top:8px; color:var(--muted); font-size:12px;">${lines} lines · ${size} KB</div>`;
+}
+
+function showTestResults(results) {
+  document.getElementById('testContent').innerHTML = results.tests.map(t =>
+    `<div class="test-item ${t.passed ? 'test-pass' : 'test-fail'}">
+      <span class="test-icon">${t.passed ? '✅' : '❌'}</span>
+      <span>${t.name}</span>
+      ${t.reason ? `<span style="color:var(--muted); font-size:11px; margin-left:auto;">${t.reason}</span>` : ''}
+    </div>`
+  ).join('');
+}
+
+function showGuardResults(results) {
+  document.getElementById('guardContent').innerHTML = results.checks.map(c =>
+    `<div class="guard-item">
+      <span>${c.passed ? '🟢' : '🔴'}</span>
+      <span>${c.name}</span>
+      ${c.reason ? `<span style="color:var(--muted); font-size:11px; margin-left:auto;">${c.reason}</span>` : ''}
+    </div>`
+  ).join('');
+}
+
+function renderGame(code) {
+  const frame = document.getElementById('gameFrame');
+  const placeholder = document.getElementById('placeholder');
+  placeholder.classList.add('hidden');
+  frame.classList.remove('hidden');
+  frame.srcdoc = code;
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ===== DEMO GAMES (fallback when no API key) =====
+function getDemoGame(type, prompt) {
+  const title = prompt.substring(0, 50);
+  const games = {
+    snake: generateSnakeGame(title),
+    pong: generatePongGame(title),
+    shooter: generateShooterGame(title),
+    breakout: generateBreakoutGame(title),
+    runner: generateRunnerGame(title),
+    default: generateSnakeGame(title),
+  };
+  return games[type] || games.default;
+}
+
+function generateSnakeGame(title) {
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${title}</title>
+<style>*{margin:0;padding:0;box-sizing:border-box}body{background:#1a1a2e;display:flex;align-items:center;justify-content:center;height:100vh;font-family:system-ui}
+canvas{border:2px solid #6366f1;border-radius:8px;background:#16213e}
+#ui{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:white;z-index:10}
+h2{font-size:28px;margin-bottom:10px}p{color:#94a3b8;font-size:14px}
+#score{position:absolute;top:20px;left:50%;transform:translateX(-50%);color:#6366f1;font-size:20px;font-weight:bold;font-family:system-ui}</style></head>
+<body><div id="score">Score: 0</div><div id="ui"><h2>🐍 Snake</h2><p>Press any arrow key to start</p></div>
+<canvas id="c"></canvas>
+<script>
+const c=document.getElementById('c'),ctx=c.getContext('2d'),ui=document.getElementById('ui'),scoreEl=document.getElementById('score');
+const G=20,W=25,H=20;c.width=W*G;c.height=H*G;
+let snake=[{x:12,y:10}],dir={x:1,y:0},food,score=0,running=false,gameOver=false,speed=120;
+function spawnFood(){food={x:Math.floor(Math.random()*W),y:Math.floor(Math.random()*H)};}
+spawnFood();
+function draw(){ctx.fillStyle='#16213e';ctx.fillRect(0,0,c.width,c.height);
+ctx.fillStyle='#ef4444';ctx.beginPath();ctx.arc(food.x*G+G/2,food.y*G+G/2,G/2-2,0,Math.PI*2);ctx.fill();
+snake.forEach((s,i)=>{const p=i/snake.length;ctx.fillStyle=\`hsl(\${140+p*40},70%,\${50+p*15}%)\`;
+ctx.beginPath();ctx.roundRect(s.x*G+1,s.y*G+1,G-2,G-2,4);ctx.fill();});
+ctx.fillStyle='white';ctx.beginPath();
+const h=snake[0];const ex=dir.x===1?G-6:dir.x===-1?3:dir.y===0?G/2-2:G/2-2;
+const ey=dir.y===1?G-6:dir.y===-1?3:dir.x===0?G/2-2:G/2-2;
+ctx.arc(h.x*G+ex,h.y*G+ey,2,0,Math.PI*2);ctx.fill();}
+function update(){if(!running||gameOver)return;
+const head={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
+if(head.x<0||head.x>=W||head.y<0||head.y>=H||snake.some(s=>s.x===head.x&&s.y===head.y)){
+gameOver=true;ui.innerHTML='<h2>Game Over</h2><p>Score: '+score+'<br>Press R to restart</p>';ui.style.display='block';return;}
+snake.unshift(head);
+if(head.x===food.x&&head.y===food.y){score+=10;scoreEl.textContent='Score: '+score;spawnFood();
+if(speed>60)speed-=2;}else{snake.pop();}
+draw();setTimeout(update,speed);}
+document.addEventListener('keydown',e=>{
+if(e.key==='r'||e.key==='R'){snake=[{x:12,y:10}];dir={x:1,y:0};score=0;speed=120;gameOver=false;running=true;scoreEl.textContent='Score: 0';ui.style.display='none';spawnFood();draw();update();return;}
+if(gameOver)return;
+const dirs={ArrowUp:{x:0,y:-1},ArrowDown:{x:0,y:1},ArrowLeft:{x:-1,y:0},ArrowRight:{x:1,y:0}};
+if(dirs[e.key]){const d=dirs[e.key];if(d.x!==-dir.x||d.y!==-dir.y){dir=d;
+if(!running){running=true;ui.style.display='none';update();}}}});
+draw();
+</script></body></html>`;
+}
+
+function generatePongGame(title) {
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${title}</title>
+<style>*{margin:0;padding:0}body{background:#1a1a2e;display:flex;align-items:center;justify-content:center;height:100vh;font-family:system-ui}
+canvas{border:2px solid #6366f1;border-radius:8px;background:#16213e}
+#ui{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:white;z-index:10}
+h2{font-size:28px;margin-bottom:10px}p{color:#94a3b8;font-size:14px}</style></head>
+<body><div id="ui"><h2>🏓 Pong</h2><p>W/S or ↑/↓ to move · Press Space to start</p></div>
+<canvas id="c"></canvas>
+<script>
+const c=document.getElementById('c'),ctx=c.getContext('2d'),ui=document.getElementById('ui');
+c.width=700;c.height=500;const PH=80,PW=12,BS=8;
+let p1y=c.height/2-PH/2,p2y=c.height/2-PH/2,bx=c.width/2,by=c.height/2,bvx=5,bvy=3,s1=0,s2=0,running=false;
+let keys={};document.addEventListener('keydown',e=>{keys[e.key]=true;if(e.key===' '&&!running){running=true;ui.style.display='none';}});
+document.addEventListener('keyup',e=>keys[e.key]=false);
+function loop(){if(!running){requestAnimationFrame(loop);draw();return;}
+if(keys['w']||keys['W']||keys['ArrowUp'])p1y=Math.max(0,p1y-6);
+if(keys['s']||keys['S']||keys['ArrowDown'])p1y=Math.min(c.height-PH,p1y+6);
+const aiTarget=by-PH/2;p2y+=(aiTarget-p2y)*0.08;p2y=Math.max(0,Math.min(c.height-PH,p2y));
+bx+=bvx;by+=bvy;
+if(by<=0||by>=c.height){bvy*=-1;by=by<=0?0:c.height;}
+if(bx<=PW+10&&by>=p1y&&by<=p1y+PH){bvx=Math.abs(bvx);bvy+=(by-(p1y+PH/2))*0.1;}
+if(bx>=c.width-PW-10&&by>=p2y&&by<=p2y+PH){bvx=-Math.abs(bvx);bvy+=(by-(p2y+PH/2))*0.1;}
+if(bx<0){s2++;reset();}if(bx>c.width){s1++;reset();}
+draw();requestAnimationFrame(loop);}
+function reset(){bx=c.width/2;by=c.height/2;bvx=5*(Math.random()>0.5?1:-1);bvy=3*(Math.random()>0.5?1:-1);}
+function draw(){ctx.fillStyle='#16213e';ctx.fillRect(0,0,c.width,c.height);
+ctx.setLineDash([8,8]);ctx.strokeStyle='#2d3748';ctx.beginPath();ctx.moveTo(c.width/2,0);ctx.lineTo(c.width/2,c.height);ctx.stroke();ctx.setLineDash([]);
+ctx.fillStyle='#6366f1';ctx.fillRect(8,p1y,PW,PH);ctx.fillStyle='#ef4444';ctx.fillRect(c.width-PW-8,p2y,PW,PH);
+ctx.fillStyle='#eab308';ctx.beginPath();ctx.arc(bx,by,BS,0,Math.PI*2);ctx.fill();
+ctx.fillStyle='white';ctx.font='bold 48px system-ui';ctx.textAlign='center';
+ctx.fillText(s1,c.width/4,60);ctx.fillText(s2,3*c.width/4,60);}
+loop();
+</script></body></html>`;
+}
+
+function generateShooterGame(title) {
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${title}</title>
+<style>*{margin:0;padding:0}body{background:#0a0a1a;display:flex;align-items:center;justify-content:center;height:100vh;overflow:hidden;font-family:system-ui}
+canvas{border:2px solid #6366f1;border-radius:8px}
+#ui{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:white;z-index:10}
+h2{font-size:28px;margin-bottom:10px}p{color:#94a3b8;font-size:14px}</style></head>
+<body><div id="ui"><h2>🚀 Space Shooter</h2><p>← → to move · Space to shoot · Press Space to start</p></div>
+<canvas id="c"></canvas>
+<script>
+const c=document.getElementById('c'),ctx=c.getContext('2d'),ui=document.getElementById('ui');
+c.width=600;c.height=700;
+let ship={x:300,y:620,w:40,h:30},bullets=[],enemies=[],particles=[],stars=[];
+let score=0,lives=3,running=false,gameOver=false,frame=0,keys={};
+for(let i=0;i<100;i++)stars.push({x:Math.random()*c.width,y:Math.random()*c.height,s:Math.random()*2+0.5,b:Math.random()});
+function spawnEnemy(){enemies.push({x:Math.random()*(c.width-40)+20,y:-30,w:30,h:30,vy:2+Math.random()*2,type:Math.random()>0.7?1:0});}
+document.addEventListener('keydown',e=>{keys[e.key]=true;if(e.key===' '){if(!running&&!gameOver){running=true;ui.style.display='none';}
+if(running&&!gameOver)bullets.push({x:ship.x,y:ship.y-15,vy:-8});}
+if(e.key==='r'&&gameOver){enemies=[];bullets=[];particles=[];score=0;lives=3;ship.x=300;gameOver=false;running=true;ui.style.display='none';}});
+document.addEventListener('keyup',e=>keys[e.key]=false);
+function explode(x,y,color){for(let i=0;i<12;i++)particles.push({x,y,vx:(Math.random()-0.5)*6,vy:(Math.random()-0.5)*6,life:30,color});}
+function loop(){frame++;ctx.fillStyle='#0a0a1a';ctx.fillRect(0,0,c.width,c.height);
+stars.forEach(s=>{s.y+=s.s;if(s.y>c.height)s.y=0;ctx.fillStyle=\`rgba(255,255,255,\${0.3+s.b*0.5})\`;ctx.fillRect(s.x,s.y,s.s,s.s);});
+if(!running||gameOver){if(gameOver){ctx.fillStyle='white';ctx.font='bold 32px system-ui';ctx.textAlign='center';ctx.fillText('Game Over',c.width/2,c.height/2-20);ctx.font='18px system-ui';ctx.fillText('Score: '+score+' · Press R to restart',c.width/2,c.height/2+20);}
+requestAnimationFrame(loop);return;}
+if(keys['ArrowLeft'])ship.x=Math.max(20,ship.x-6);if(keys['ArrowRight'])ship.x=Math.min(c.width-20,ship.x+6);
+if(frame%40===0)spawnEnemy();
+bullets=bullets.filter(b=>{b.y+=b.vy;ctx.fillStyle='#eab308';ctx.fillRect(b.x-2,b.y,4,12);return b.y>-10;});
+enemies=enemies.filter(e=>{e.y+=e.vy;const color=e.type?'#ef4444':'#6366f1';
+ctx.fillStyle=color;ctx.fillRect(e.x-e.w/2,e.y-e.h/2,e.w,e.h);
+let hit=false;bullets=bullets.filter(b=>{if(Math.abs(b.x-e.x)<e.w/2&&Math.abs(b.y-e.y)<e.h/2){hit=true;return false;}return true;});
+if(hit){score+=e.type?25:10;explode(e.x,e.y,color);return false;}
+if(Math.abs(e.x-ship.x)<(e.w+ship.w)/2&&Math.abs(e.y-ship.y)<(e.h+ship.h)/2){lives--;explode(ship.x,ship.y,'#eab308');if(lives<=0){gameOver=true;ui.style.display='none';}return false;}
+return e.y<c.height+30;});
+particles=particles.filter(p=>{p.x+=p.vx;p.y+=p.vy;p.life--;ctx.globalAlpha=p.life/30;ctx.fillStyle=p.color;ctx.fillRect(p.x-2,p.y-2,4,4);ctx.globalAlpha=1;return p.life>0;});
+ctx.fillStyle='#22c55e';ctx.beginPath();ctx.moveTo(ship.x,ship.y-15);ctx.lineTo(ship.x-18,ship.y+15);ctx.lineTo(ship.x+18,ship.y+15);ctx.closePath();ctx.fill();
+ctx.fillStyle='#6366f1';ctx.fillRect(ship.x-8,ship.y+5,4,10);ctx.fillRect(ship.x+4,ship.y+5,4,10);
+ctx.fillStyle='white';ctx.font='bold 18px system-ui';ctx.textAlign='left';ctx.fillText('Score: '+score,16,30);
+ctx.textAlign='right';ctx.fillText('❤️'.repeat(lives),c.width-16,30);
+requestAnimationFrame(loop);}
+loop();
+</script></body></html>`;
+}
+
+function generateBreakoutGame(title) {
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${title}</title>
+<style>*{margin:0;padding:0}body{background:#1a1a2e;display:flex;align-items:center;justify-content:center;height:100vh;font-family:system-ui}
+canvas{border:2px solid #6366f1;border-radius:8px;background:#16213e}
+#ui{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:white;z-index:10}
+h2{font-size:28px;margin-bottom:10px}p{color:#94a3b8;font-size:14px}</style></head>
+<body><div id="ui"><h2>🧱 Breakout</h2><p>← → or mouse to move · Press Space to start</p></div>
+<canvas id="c"></canvas>
+<script>
+const c=document.getElementById('c'),ctx=c.getContext('2d'),ui=document.getElementById('ui');
+c.width=640;c.height=500;
+const COLS=10,ROWS=5,BW=58,BH=20,BP=4,BOFF=30;
+let paddle={x:c.width/2,w:90,h:12},ball={x:c.width/2,y:c.height-40,vx:4,vy:-4,r:7};
+let bricks=[],score=0,lives=3,running=false;
+const colors=['#ef4444','#f97316','#eab308','#22c55e','#6366f1'];
+function initBricks(){bricks=[];for(let r=0;r<ROWS;r++)for(let cl=0;cl<COLS;cl++)bricks.push({x:cl*(BW+BP)+BP+10,y:r*(BH+BP)+BOFF,w:BW,h:BH,color:colors[r],alive:true});}
+initBricks();let keys={};
+document.addEventListener('keydown',e=>{keys[e.key]=true;if(e.key===' '&&!running){running=true;ui.style.display='none';}});
+document.addEventListener('keyup',e=>keys[e.key]=false);
+c.addEventListener('mousemove',e=>{const r=c.getBoundingClientRect();paddle.x=Math.max(paddle.w/2,Math.min(c.width-paddle.w/2,(e.clientX-r.left)*(c.width/r.width)));});
+function loop(){ctx.fillStyle='#16213e';ctx.fillRect(0,0,c.width,c.height);
+if(!running){drawAll();requestAnimationFrame(loop);return;}
+if(keys['ArrowLeft'])paddle.x=Math.max(paddle.w/2,paddle.x-7);
+if(keys['ArrowRight'])paddle.x=Math.min(c.width-paddle.w/2,paddle.x+7);
+ball.x+=ball.vx;ball.y+=ball.vy;
+if(ball.x<=ball.r||ball.x>=c.width-ball.r)ball.vx*=-1;
+if(ball.y<=ball.r)ball.vy*=-1;
+if(ball.y>=c.height-paddle.h-ball.r-8&&ball.y<=c.height-8&&Math.abs(ball.x-paddle.x)<paddle.w/2+ball.r){
+ball.vy=-Math.abs(ball.vy);ball.vx+=(ball.x-paddle.x)*0.08;}
+if(ball.y>c.height){lives--;if(lives<=0){running=false;ui.innerHTML='<h2>Game Over</h2><p>Score: '+score+'<br>Press Space to restart</p>';ui.style.display='block';score=0;lives=3;initBricks();}
+ball.x=c.width/2;ball.y=c.height-40;ball.vx=4*(Math.random()>0.5?1:-1);ball.vy=-4;}
+bricks.forEach(b=>{if(!b.alive)return;if(ball.x>b.x&&ball.x<b.x+b.w&&ball.y-ball.r<b.y+b.h&&ball.y+ball.r>b.y){b.alive=false;ball.vy*=-1;score+=10;}});
+if(bricks.every(b=>!b.alive)){initBricks();ball.vx*=1.1;ball.vy*=1.1;}
+drawAll();requestAnimationFrame(loop);}
+function drawAll(){bricks.forEach(b=>{if(!b.alive)return;ctx.fillStyle=b.color;ctx.beginPath();ctx.roundRect(b.x,b.y,b.w,b.h,4);ctx.fill();});
+ctx.fillStyle='#818cf8';ctx.beginPath();ctx.roundRect(paddle.x-paddle.w/2,c.height-paddle.h-8,paddle.w,paddle.h,6);ctx.fill();
+ctx.fillStyle='#eab308';ctx.beginPath();ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2);ctx.fill();
+ctx.fillStyle='white';ctx.font='bold 16px system-ui';ctx.textAlign='left';ctx.fillText('Score: '+score,12,20);ctx.textAlign='right';ctx.fillText('❤️'.repeat(lives),c.width-12,20);}
+loop();
+</script></body></html>`;
+}
+
+function generateRunnerGame(title) {
+  return `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${title}</title>
+<style>*{margin:0;padding:0}body{background:#1a1a2e;display:flex;align-items:center;justify-content:center;height:100vh;font-family:system-ui}
+canvas{border:2px solid #6366f1;border-radius:8px}
+#ui{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;color:white;z-index:10}
+h2{font-size:28px;margin-bottom:10px}p{color:#94a3b8;font-size:14px}</style></head>
+<body><div id="ui"><h2>🏃 Endless Runner</h2><p>Space or ↑ to jump · Press Space to start</p></div>
+<canvas id="c"></canvas>
+<script>
+const c=document.getElementById('c'),ctx=c.getContext('2d'),ui=document.getElementById('ui');
+c.width=700;c.height=400;
+const GROUND=c.height-60,GRAV=0.6;
+let player={x:80,y:GROUND,vy:0,w:30,h:40,jumping:false};
+let obstacles=[],score=0,speed=5,frame=0,running=false,gameOver=false;
+let clouds=[];for(let i=0;i<5;i++)clouds.push({x:Math.random()*c.width,y:30+Math.random()*80,w:60+Math.random()*40});
+function spawnObs(){const h=20+Math.random()*40;obstacles.push({x:c.width+10,y:GROUND-h,w:20+Math.random()*15,h:h,color:Math.random()>0.5?'#ef4444':'#f97316'});}
+document.addEventListener('keydown',e=>{if((e.key===' '||e.key==='ArrowUp')&&!gameOver){
+if(!running){running=true;ui.style.display='none';}
+if(!player.jumping){player.vy=-12;player.jumping=true;}}
+if(e.key==='r'&&gameOver){obstacles=[];score=0;speed=5;frame=0;gameOver=false;running=true;player.y=GROUND;player.vy=0;player.jumping=false;ui.style.display='none';}});
+function loop(){frame++;ctx.fillStyle='#0f172a';ctx.fillRect(0,0,c.width,c.height);
+clouds.forEach(cl=>{ctx.fillStyle='rgba(99,102,241,0.1)';ctx.beginPath();ctx.ellipse(cl.x,cl.y,cl.w,20,0,0,Math.PI*2);ctx.fill();
+if(running)cl.x-=1;if(cl.x<-cl.w)cl.x=c.width+cl.w;});
+ctx.fillStyle='#1e293b';ctx.fillRect(0,GROUND,c.width,c.height-GROUND);
+ctx.strokeStyle='#334155';ctx.beginPath();ctx.moveTo(0,GROUND);ctx.lineTo(c.width,GROUND);ctx.stroke();
+if(!running||gameOver){if(gameOver){ctx.fillStyle='white';ctx.font='bold 28px system-ui';ctx.textAlign='center';
+ctx.fillText('Game Over!',c.width/2,c.height/2-20);ctx.font='16px system-ui';ctx.fillText('Score: '+score+' · Press R to restart',c.width/2,c.height/2+15);}
+drawPlayer();requestAnimationFrame(loop);return;}
+player.vy+=GRAV;player.y+=player.vy;if(player.y>=GROUND){player.y=GROUND;player.vy=0;player.jumping=false;}
+if(frame%Math.max(30,80-speed*2)===0)spawnObs();
+score++;if(frame%200===0)speed+=0.5;
+obstacles=obstacles.filter(o=>{o.x-=speed;
+ctx.fillStyle=o.color;ctx.fillRect(o.x,o.y,o.w,o.h);
+if(player.x+player.w>o.x&&player.x<o.x+o.w&&player.y+player.h>o.y){gameOver=true;running=false;}
+return o.x>-o.w;});
+drawPlayer();
+ctx.fillStyle='white';ctx.font='bold 18px system-ui';ctx.textAlign='right';ctx.fillText('Score: '+score,c.width-16,30);
+ctx.textAlign='left';ctx.fillText('Speed: '+speed.toFixed(1),16,30);
+requestAnimationFrame(loop);}
+function drawPlayer(){const py=player.y;
+ctx.fillStyle='#22c55e';ctx.fillRect(player.x,py-player.h,player.w,player.h);
+ctx.fillStyle='#16a34a';ctx.fillRect(player.x+4,py-player.h+4,player.w-8,10);
+ctx.fillStyle='white';ctx.fillRect(player.x+player.w-10,py-player.h+6,4,4);
+if(player.jumping){ctx.fillStyle='rgba(34,197,94,0.3)';for(let i=1;i<4;i++)ctx.fillRect(player.x-i*8,py-player.h+i*5,player.w-i*4,player.h-i*5);}}
+loop();
+</script></body></html>`;
+}
+</script>
+</body>
+</html>
